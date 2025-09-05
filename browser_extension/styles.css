@@ -1,0 +1,84 @@
+/* IDM YouTube Integration Styles */
+#idm-download-btn {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+#idm-download-btn:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 8px 16px rgba(102, 126, 234, 0.3) !important;
+}
+
+#idm-download-btn:active {
+    transform: translateY(0) !important;
+}
+
+/* Modal animations */
+#idm-download-modal {
+    animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+.idm-modal-content {
+    animation: slideUp 0.3s ease-out;
+}
+
+@keyframes slideUp {
+    from {
+        transform: translateY(30px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+/* Button hover effects */
+.idm-download-option:active {
+    transform: scale(0.98);
+}
+
+/* Status animations */
+.idm-status {
+    animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+    from {
+        transform: translateY(-10px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+/* Responsive design for smaller screens */
+@media (max-width: 768px) {
+    .idm-modal-content {
+        width: 95% !important;
+        margin: 0 !important;
+    }
+    
+    .idm-video-info {
+        flex-direction: column;
+    }
+    
+    .idm-thumbnail {
+        width: 100% !important;
+        height: auto !important;
+        max-width: 200px;
+        margin: 0 auto;
+    }
+}

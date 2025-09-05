@@ -1,0 +1,52 @@
+{
+  "manifest_version": 3,
+  "name": "IDM Download Manager",
+  "version": "2.0",
+  "description": "Advanced download manager with YouTube support - integrates with IDM",
+  "permissions": [
+    "contextMenus",
+    "activeTab",
+    "notifications",
+    "downloads",
+    "storage",
+    "scripting",
+    "webRequest",
+    "webRequestBlocking"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8080/*",
+    "*://*.youtube.com/*",
+    "*://*.youtu.be/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.youtube.com/*", "*://*.youtu.be/*"],
+      "js": ["youtube-integration.js"],
+      "css": ["styles.css"]
+    }
+  ],
+  "action": {
+    "default_title": "IDM Download Manager",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/*.png", "styles.css"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

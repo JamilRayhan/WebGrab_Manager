@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IDM Download Manager</title>
+    <link rel="stylesheet" href="popup-styles.css">
+</head>
+<body>
+    <div class="popup-container">
+        <div class="header">
+            <img src="icons/icon48.png" alt="IDM" class="logo">
+            <div class="header-text">
+                <h1>IDM Download Manager</h1>
+                <p class="status" id="connection-status">Checking connection...</p>
+            </div>
+        </div>
+
+        <div class="content">
+            <div class="section">
+                <h3>Quick Download</h3>
+                <div class="input-group">
+                    <input type="url" id="url-input" placeholder="Enter download URL">
+                    <button id="download-btn" class="primary-btn">Download</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <h3>Current Tab</h3>
+                <div class="tab-info" id="tab-info">
+                    <p>Loading tab information...</p>
+                </div>
+                <div class="tab-actions" id="tab-actions" style="display: none;">
+                    <button id="download-page-btn" class="secondary-btn">Download Page</button>
+                    <button id="download-media-btn" class="secondary-btn">Find Media</button>
+                </div>
+            </div>
+
+            <div class="section" id="youtube-section" style="display: none;">
+                <h3>YouTube Video</h3>
+                <div class="youtube-info" id="youtube-info">
+                    <div class="video-thumbnail">
+                        <img id="video-thumb" src="" alt="Video thumbnail">
+                    </div>
+                    <div class="video-details">
+                        <h4 id="video-title"></h4>
+                        <p id="video-id"></p>
+                    </div>
+                </div>
+                <div class="youtube-actions">
+                    <button id="download-video-btn" class="primary-btn">📹 Download Video</button>
+                    <button id="download-audio-btn" class="primary-btn">🎵 Download Audio</button>
+                </div>
+            </div>
+
+            <div class="section">
+                <h3>Recent Downloads</h3>
+                <div class="downloads-list" id="downloads-list">
+                    <p>Loading downloads...</p>
+                </div>
+            </div>
+
+            <div class="section">
+                <h3>Actions</h3>
+                <div class="actions-grid">
+                    <button id="open-idm-btn" class="action-btn">
+                        <span class="icon">🏠</span>
+                        Open IDM
+                    </button>
+                    <button id="downloads-folder-btn" class="action-btn">
+                        <span class="icon">📁</span>
+                        Downloads
+                    </button>
+                    <button id="settings-btn" class="action-btn">
+                        <span class="icon">⚙️</span>
+                        Settings
+                    </button>
+                    <button id="help-btn" class="action-btn">
+                        <span class="icon">❓</span>
+                        Help
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="popup.js"></script>
+</body>
+</html>

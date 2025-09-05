@@ -1,0 +1,44 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.py[cod]
+*$py.class
+
+# IDM specific
+*.db
+*.sqlite3
+*.log
+*.tmp
+.idm_history.json
+
+# Backup files
+*.bak
+*.backup
+*~
+*.orig
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test outputs
+test_*.json
+temp_*
+.pytest_cache/
+
+# Browser extension dev
+browser_extension/web-ext-artifacts/
+browser_extension/*.zip
+
+# Node modules (if any)
+node_modules/

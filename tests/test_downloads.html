@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IDM Extension Test - Download Links</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2196F3;
+            text-align: center;
+        }
+        .download-section {
+            margin: 30px 0;
+            padding: 20px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+        }
+        .download-section h3 {
+            color: #333;
+            margin-top: 0;
+        }
+        .download-link {
+            display: inline-block;
+            background: #2196F3;
+            color: white;
+            text-decoration: none;
+            padding: 12px 24px;
+            margin: 10px;
+            border-radius: 5px;
+            transition: background-color 0.3s;
+        }
+        .download-link:hover {
+            background: #1976D2;
+        }
+        .info {
+            background: #E3F2FD;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+            border-left: 4px solid #2196F3;
+        }
+        .test-instructions {
+            background: #FFF3E0;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+            border-left: 4px solid #FF9800;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 IDM Extension Download Test</h1>
+        
+        <div class="info">
+            <strong>Test Instructions:</strong>
+            <ol>
+                <li>Make sure the IDM browser extension is installed and enabled</li>
+                <li>Ensure the IDM server is running on http://127.0.0.1:8080</li>
+                <li>Click any download link below to test automatic interception</li>
+                <li>The extension should automatically capture and send downloads to IDM</li>
+            </ol>
+        </div>
+
+        <div class="download-section">
+            <h3>📄 Document Downloads</h3>
+            <a href="https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf" class="download-link" download>PDF Test File</a>
+            <a href="https://httpbin.org/json" class="download-link" download="test.json">JSON Test File</a>
+            <a href="https://jsonplaceholder.typicode.com/posts" class="download-link" download="posts.json">API Response</a>
+        </div>
+
+        <div class="download-section">
+            <h3>🖼️ Image Downloads</h3>
+            <a href="https://httpbin.org/image/png" class="download-link" download="test.png">PNG Image</a>
+            <a href="https://httpbin.org/image/jpeg" class="download-link" download="test.jpg">JPEG Image</a>
+            <a href="https://via.placeholder.com/1920x1080/0000FF/808080?Text=IDM_Test" class="download-link" download="placeholder.png">Large Placeholder</a>
+        </div>
+
+        <div class="download-section">
+            <h3>📦 Archive Downloads</h3>
+            <a href="https://github.com/microsoft/vscode/archive/refs/heads/main.zip" class="download-link">VS Code Source (ZIP)</a>
+            <a href="https://sample-videos.com/zip/10/zip/SampleZIPFile_100kb.zip" class="download-link">Sample ZIP File</a>
+        </div>
+
+        <div class="download-section">
+            <h3>🎵 Media Downloads</h3>
+            <a href="https://sample-videos.com/zip/10/mp3/SampleAudio_0.4mb_mp3.mp3" class="download-link">MP3 Audio Sample</a>
+            <a href="https://sample-videos.com/zip/10/mp4/SampleVideo_1280x720_1mb.mp4" class="download-link">MP4 Video Sample</a>
+        </div>
+
+        <div class="test-instructions">
+            <strong>Expected Behavior:</strong>
+            <ul>
+                <li>✅ Downloads should be automatically intercepted by the browser extension</li>
+                <li>✅ A notification should appear showing "Download intercepted by IDM"</li>
+                <li>✅ Files should be sent to the IDM server and downloaded via the download manager</li>
+                <li>✅ Downloads should appear in the IDM GUI with progress tracking</li>
+                <li>❌ No manual URL copying should be required</li>
+            </ul>
+        </div>
+
+        <div class="info">
+            <strong>Troubleshooting:</strong>
+            <p>If downloads are not being intercepted automatically:</p>
+            <ul>
+                <li>Check that the extension has proper permissions in chrome://extensions/</li>
+                <li>Verify the IDM server is running and accessible</li>
+                <li>Check the browser console for any JavaScript errors</li>
+                <li>Try right-clicking on links and using "Download with IDM" context menu</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // Add some JavaScript to help with testing
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('IDM Extension Test Page Loaded');
+            
+            // Add click event listeners to track download attempts
+            const downloadLinks = document.querySelectorAll('.download-link');
+            downloadLinks.forEach(link => {
+                link.addEventListener('click', function(e) {
+                    console.log('Download link clicked:', this.href);
+                    console.log('Expected filename:', this.download || 'auto-detected');
+                    
+                    // Show a temporary message
+                    const originalText = this.textContent;
+                    this.textContent = 'Downloading...';
+                    this.style.background = '#4CAF50';
+                    
+                    setTimeout(() => {
+                        this.textContent = originalText;
+                        this.style.background = '#2196F3';
+                    }, 2000);
+                });
+            });
+        });
+    </script>
+</body>
+</html>
