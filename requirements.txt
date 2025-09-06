@@ -3,3 +3,4 @@ tqdm
 PyQt5
 flask
 Pillow
+flask-cors

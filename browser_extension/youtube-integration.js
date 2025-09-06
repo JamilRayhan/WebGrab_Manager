@@ -8,19 +8,101 @@
   }
   window.idmYouTubeIntegrated = true;
 
-  console.log('IDM YouTube Integration loaded');
+  // Enhanced logging system
+  const IDMLogger = {
+    log: (message, data = null) => {
+      const timestamp = new Date().toISOString();
+      console.log(`[IDM-YouTube ${timestamp}] ${message}`, data || '');
+    },
+    error: (message, error = null) => {
+      const timestamp = new Date().toISOString();
+      console.error(`[IDM-YouTube ERROR ${timestamp}] ${message}`, error || '');
+    },
+    warn: (message, data = null) => {
+      const timestamp = new Date().toISOString();
+      console.warn(`[IDM-YouTube WARNING ${timestamp}] ${message}`, data || '');
+    },
+    debug: (message, data = null) => {
+      const timestamp = new Date().toISOString();
+      console.debug(`[IDM-YouTube DEBUG ${timestamp}] ${message}`, data || '');
+    }
+  };
+
+  IDMLogger.log('IDM YouTube Integration loaded');
+
+  // Dynamic format detection function
+  async function getAvailableFormats(videoId) {
+    IDMLogger.log('Detecting available formats for video:', videoId);
+    
+    try {
+      // Try to get format info from IDM server
+      const response = await fetch(`http://127.0.0.1:8080/video-info`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          url: `https://www.youtube.com/watch?v=${videoId}`
+        })
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        IDMLogger.log('Format data received from server:', data);
+        return data.formats || getDefaultFormats();
+      } else {
+        IDMLogger.warn('Server format detection failed, using defaults');
+        return getDefaultFormats();
+      }
+    } catch (error) {
+      IDMLogger.error('Error detecting formats:', error);
+      return getDefaultFormats();
+    }
+  }
+
+  // Default format map with common qualities
+  function getDefaultFormats() {
+    return {
+      // Video formats with different qualities
+      'video-2160p-mp4': { ext: 'mp4', type: 'video', quality: '2160p (4K)', description: '🎬 Video 4K (MP4) - Ultra HD' },
+      'video-1440p-mp4': { ext: 'mp4', type: 'video', quality: '1440p (2K)', description: '🎬 Video 2K (MP4) - Quad HD' },
+      'video-1080p-mp4': { ext: 'mp4', type: 'video', quality: '1080p', description: '🎬 Video Full HD (MP4) - Best Quality' },
+      'video-720p-mp4': { ext: 'mp4', type: 'video', quality: '720p', description: '🎬 Video HD (MP4) - Good Quality' },
+      'video-480p-mp4': { ext: 'mp4', type: 'video', quality: '480p', description: '🎬 Video (MP4) - Standard Quality' },
+      'video-360p-mp4': { ext: 'mp4', type: 'video', quality: '360p', description: '🎬 Video (MP4) - Mobile Quality' },
+      
+      // WebM formats
+      'video-1080p-webm': { ext: 'webm', type: 'video', quality: '1080p', description: '🎬 Video Full HD (WebM) - Smaller Size' },
+      'video-720p-webm': { ext: 'webm', type: 'video', quality: '720p', description: '🎬 Video HD (WebM) - Smaller Size' },
+      
+      // Audio formats
+      'audio-320k-mp3': { ext: 'mp3', type: 'audio', quality: '320kbps', description: '🎵 Audio (MP3) - High Quality' },
+      'audio-256k-mp3': { ext: 'mp3', type: 'audio', quality: '256kbps', description: '🎵 Audio (MP3) - Good Quality' },
+      'audio-128k-mp3': { ext: 'mp3', type: 'audio', quality: '128kbps', description: '🎵 Audio (MP3) - Standard Quality' },
+      'audio-wav': { ext: 'wav', type: 'audio', quality: 'Lossless', description: '🎵 Audio (WAV) - Lossless Quality' },
+      
+      // Subtitles
+      'subtitle': { ext: 'srt', type: 'subtitle', quality: 'All Languages', description: '📝 Subtitles (SRT)' }
+    };
+  }
 
   // Create download button for YouTube videos
   function createDownloadButton() {
+    IDMLogger.log('Attempting to create download button');
+    
     if (document.querySelector('#idm-download-btn')) {
+      IDMLogger.debug('Download button already exists, skipping creation');
       return; // Button already exists
     }
 
     // Find the YouTube video actions container
     const actionsContainer = document.querySelector('#actions #top-level-buttons-computed');
     if (!actionsContainer) {
+      IDMLogger.warn('Actions container not found, cannot create button');
       return;
     }
+
+    IDMLogger.log('Actions container found, creating download button');
 
     // Create IDM download button
     const downloadBtn = document.createElement('button');
@@ -61,19 +143,24 @@
 
     // Click handler
     downloadBtn.addEventListener('click', () => {
+      IDMLogger.log('Download button clicked');
       showDownloadModal();
     });
 
     // Insert the button
     actionsContainer.appendChild(downloadBtn);
+    IDMLogger.log('Download button successfully created and added to page');
   }
 
   // Create download modal
-  function showDownloadModal() {
+  async function showDownloadModal() {
+    IDMLogger.log('Showing download modal');
+    
     // Remove existing modal
     const existingModal = document.querySelector('#idm-download-modal');
     if (existingModal) {
       existingModal.remove();
+      IDMLogger.debug('Removed existing modal');
     }
 
     // Get video information
@@ -81,6 +168,22 @@
     const videoTitle = document.querySelector('h1.title yt-formatted-string')?.textContent || 
                       document.querySelector('#container h1')?.textContent || 
                       document.title;
+
+    IDMLogger.log('Video info extracted:', { videoId, videoTitle });
+
+    // Get available formats
+    IDMLogger.log('Fetching available formats...');
+    const availableFormats = await getAvailableFormats(videoId);
+    
+    // Generate format options HTML
+    const formatOptionsHTML = Object.entries(availableFormats).map(([key, format]) => 
+      `<button class="idm-download-option" data-format="${key}">
+        ${format.description}
+        <small class="idm-format-details">${format.quality ? `(${format.quality})` : ''}</small>
+      </button>`
+    ).join('');
+
+    IDMLogger.log('Generated format options for modal', availableFormats);
 
     // Create modal
     const modal = document.createElement('div');
@@ -101,23 +204,9 @@
               </div>
             </div>
             <div class="idm-download-options">
-              <h4>Download Options:</h4>
+              <h4>Available Download Options:</h4>
               <div class="idm-option-group">
-                <button class="idm-download-option" data-format="video-mp4">
-                  🎬 Video (MP4) - Best Quality
-                </button>
-                <button class="idm-download-option" data-format="video-webm">
-                  🎬 Video (WebM) - Smaller Size
-                </button>
-                <button class="idm-download-option" data-format="audio-mp3">
-                  🎵 Audio Only (MP3)
-                </button>
-                <button class="idm-download-option" data-format="audio-wav">
-                  🎵 Audio Only (WAV) - High Quality
-                </button>
-                <button class="idm-download-option" data-format="subtitle">
-                  📝 Subtitles (SRT)
-                </button>
+                ${formatOptionsHTML}
               </div>
             </div>
             <div class="idm-status" id="idm-status" style="display: none;">
@@ -250,6 +339,14 @@
         transform: translateY(-1px);
       }
       
+      .idm-format-details {
+        display: block;
+        color: #666;
+        font-size: 12px;
+        margin-top: 4px;
+        font-weight: normal;
+      }
+      
       .idm-status {
         margin-top: 15px;
         padding: 10px;
@@ -288,33 +385,55 @@
     modal.querySelectorAll('.idm-download-option').forEach(btn => {
       btn.addEventListener('click', () => {
         const format = btn.dataset.format;
-        downloadVideo(videoId, videoTitle, format);
+        IDMLogger.log('Format selected for download:', format);
+        downloadVideo(videoId, videoTitle, format, availableFormats[format]);
       });
     });
   }
 
   // Download video function
-  async function downloadVideo(videoId, title, format) {
+  async function downloadVideo(videoId, title, formatKey, formatInfo) {
+    IDMLogger.log('Starting download process', { videoId, title, formatKey, formatInfo });
+    
     const statusDiv = document.querySelector('#idm-status');
     statusDiv.style.display = 'block';
     statusDiv.className = 'idm-status';
-    statusDiv.querySelector('p').textContent = 'Starting download...';
+    statusDiv.querySelector('p').textContent = 'Preparing download...';
 
     try {
-      // Prepare download URL based on format
-      let downloadUrl = `https://www.youtube.com/watch?v=${videoId}`;
+      // Prepare download URL and filename
+      const downloadUrl = `https://www.youtube.com/watch?v=${videoId}`;
       let filename = `${title.replace(/[^\w\s-]/g, '').trim()}`;
       
-      const formatMap = {
-        'video-mp4': { ext: 'mp4', type: 'video' },
-        'video-webm': { ext: 'webm', type: 'video' },
-        'audio-mp3': { ext: 'mp3', type: 'audio' },
-        'audio-wav': { ext: 'wav', type: 'audio' },
-        'subtitle': { ext: 'srt', type: 'subtitle' }
+      // Add quality info to filename if available
+      if (formatInfo.quality && formatInfo.quality !== 'All Languages' && formatInfo.quality !== 'Lossless') {
+        filename += `_${formatInfo.quality.replace(/[^\w]/g, '')}`;
+      }
+      
+      filename += `.${formatInfo.ext}`;
+      
+      IDMLogger.log('Download parameters prepared', {
+        downloadUrl,
+        filename,
+        formatType: formatInfo.type,
+        quality: formatInfo.quality
+      });
+
+      statusDiv.querySelector('p').textContent = 'Sending to IDM server...';
+
+      // Prepare request payload
+      const payload = {
+        url: downloadUrl,
+        save_path: `~/Downloads/${filename}`,
+        parts: 6,
+        youtube: true,
+        format: formatInfo.type,
+        video_id: videoId,
+        quality: formatInfo.quality,
+        ext: formatInfo.ext
       };
 
-      const selectedFormat = formatMap[format];
-      filename += `.${selectedFormat.ext}`;
+      IDMLogger.log('Sending request to IDM server', payload);
 
       // Send to IDM
       const response = await fetch('http://127.0.0.1:8080/download', {
@@ -322,42 +441,56 @@
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          url: downloadUrl,
-          save_path: `~/Downloads/${filename}`,
-          parts: 6,
-          youtube: true,
-          format: selectedFormat.type,
-          video_id: videoId
-        })
+        body: JSON.stringify(payload)
       });
+
+      IDMLogger.log('IDM server response status:', response.status);
 
       if (response.ok) {
         const result = await response.json();
-        statusDiv.className = 'idm-status success';
-        statusDiv.querySelector('p').textContent = '✅ Download started in IDM! Check your Downloads folder.';
+        IDMLogger.log('Download started successfully', result);
         
-        // Close modal after 2 seconds
+        statusDiv.className = 'idm-status success';
+        statusDiv.querySelector('p').textContent = `✅ Download started! Saving as: ${filename}`;
+        
+        // Close modal after 3 seconds
         setTimeout(() => {
-          document.querySelector('#idm-download-modal')?.remove();
-        }, 2000);
+          const modal = document.querySelector('#idm-download-modal');
+          if (modal) {
+            modal.remove();
+            IDMLogger.log('Modal closed after successful download');
+          }
+        }, 3000);
       } else {
-        throw new Error('Failed to start download');
+        const errorText = await response.text();
+        IDMLogger.error('IDM server responded with error', { status: response.status, error: errorText });
+        throw new Error(`Server error: ${response.status} - ${errorText}`);
       }
     } catch (error) {
+      IDMLogger.error('Download failed', error);
+      
       statusDiv.className = 'idm-status error';
-      statusDiv.querySelector('p').textContent = '❌ Error: Make sure IDM is running and try again.';
-      console.error('IDM Download Error:', error);
+      
+      if (error.name === 'TypeError' && error.message.includes('fetch')) {
+        statusDiv.querySelector('p').textContent = '❌ Cannot connect to IDM server. Make sure IDM is running on port 8080.';
+      } else {
+        statusDiv.querySelector('p').textContent = `❌ Download failed: ${error.message}`;
+      }
     }
   }
 
   // Initialize when page loads
   function initialize() {
+    IDMLogger.log('Initializing YouTube integration', { pathname: window.location.pathname, href: window.location.href });
+    
     // Only run on YouTube video pages
     if (window.location.pathname === '/watch') {
+      IDMLogger.log('YouTube video page detected, setting up observers');
+      
       // Wait for page to load
       const observer = new MutationObserver(() => {
         if (document.querySelector('#actions #top-level-buttons-computed')) {
+          IDMLogger.debug('Actions container detected via observer');
           createDownloadButton();
         }
       });
@@ -368,17 +501,32 @@
       });
 
       // Try to create button immediately if elements exist
-      setTimeout(createDownloadButton, 1000);
-      setTimeout(createDownloadButton, 3000);
+      IDMLogger.log('Setting up delayed button creation attempts');
+      setTimeout(() => {
+        IDMLogger.debug('First delayed attempt to create button');
+        createDownloadButton();
+      }, 1000);
+      setTimeout(() => {
+        IDMLogger.debug('Second delayed attempt to create button');
+        createDownloadButton();
+      }, 3000);
+    } else {
+      IDMLogger.debug('Not a YouTube video page, skipping initialization');
     }
   }
 
   // Handle YouTube's SPA navigation
   let currentUrl = window.location.href;
+  IDMLogger.log('Setting up URL change observer for SPA navigation');
+  
   const urlObserver = new MutationObserver(() => {
     if (window.location.href !== currentUrl) {
+      IDMLogger.log('URL change detected', { from: currentUrl, to: window.location.href });
       currentUrl = window.location.href;
-      setTimeout(initialize, 500); // Delay to allow page to load
+      setTimeout(() => {
+        IDMLogger.debug('Re-initializing after URL change');
+        initialize();
+      }, 500); // Delay to allow page to load
     }
   });
 
@@ -388,5 +536,6 @@
   });
 
   // Initial load
+  IDMLogger.log('Starting initial initialization');
   initialize();
 })();

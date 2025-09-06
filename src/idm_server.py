@@ -1,11 +1,13 @@
 from flask import Flask, request, jsonify
 import os
 import threading
+from flask_cors import CORS
 
 class IDMServer:
     def __init__(self, download_manager):
         self.app = Flask(__name__)
         self.download_manager = download_manager
+        CORS(self.app)
         self.setup_routes()
     
     def setup_routes(self):
@@ -138,6 +140,130 @@ class IDMServer:
                 return jsonify({'status': 'cleared'})
             except Exception as e:
                 return jsonify({'error': str(e)}), 500
+        
+        @self.app.route('/video-info', methods=['POST'])
+        def get_video_info():
+            """Get available formats for a video URL (primarily YouTube)"""
+            data = request.get_json(force=True)
+            url = data.get('url')
+            
+            if not url:
+                return jsonify({'error': 'URL is required'}), 400
+            
+            try:
+                # Try to get video info using yt-dlp
+                import subprocess
+                import json
+                
+                # Use yt-dlp to extract video info
+                cmd = [
+                    'yt-dlp',
+                    '--dump-json',
+                    '--no-download',
+                    '--no-warnings',
+                    url
+                ]
+                
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+                
+                if result.returncode == 0:
+                    video_info = json.loads(result.stdout)
+                    
+                    # Extract available formats
+                    formats = {}
+                    
+                    # Add video formats
+                    available_formats = video_info.get('formats', [])
+                    for fmt in available_formats:
+                        if fmt.get('vcodec') != 'none' and fmt.get('height'):  # Video format
+                            height = fmt.get('height')
+                            ext = fmt.get('ext', 'mp4')
+                            quality = f"{height}p"
+                            
+                            format_key = f"video-{quality}-{ext}"
+                            if format_key not in formats:
+                                formats[format_key] = {
+                                    'ext': ext,
+                                    'type': 'video',
+                                    'quality': quality,
+                                    'description': f'🎬 Video {quality} ({ext.upper()}) - {height}p Quality'
+                                }
+                    
+                    # Add audio formats
+                    for fmt in available_formats:
+                        if fmt.get('acodec') != 'none' and fmt.get('vcodec') == 'none':  # Audio only
+                            ext = fmt.get('ext', 'mp3')
+                            abr = fmt.get('abr', 128)
+                            
+                            format_key = f"audio-{int(abr)}k-{ext}"
+                            if format_key not in formats:
+                                formats[format_key] = {
+                                    'ext': ext,
+                                    'type': 'audio',
+                                    'quality': f'{int(abr)}kbps',
+                                    'description': f'🎵 Audio ({ext.upper()}) - {int(abr)}kbps Quality'
+                                }
+                    
+                    # Add subtitle option if available
+                    if video_info.get('subtitles') or video_info.get('automatic_captions'):
+                        formats['subtitle'] = {
+                            'ext': 'srt',
+                            'type': 'subtitle',
+                            'quality': 'All Languages',
+                            'description': '📝 Subtitles (SRT)'
+                        }
+                    
+                    # Sort formats by quality (video first, then audio)
+                    video_formats = {k: v for k, v in formats.items() if v['type'] == 'video'}
+                    audio_formats = {k: v for k, v in formats.items() if v['type'] == 'audio'}
+                    subtitle_formats = {k: v for k, v in formats.items() if v['type'] == 'subtitle'}
+                    
+                    # Sort video by quality (highest first)
+                    video_sorted = dict(sorted(video_formats.items(), 
+                                             key=lambda x: int(x[1]['quality'].replace('p', '')), 
+                                             reverse=True))
+                    
+                    # Sort audio by bitrate (highest first)
+                    audio_sorted = dict(sorted(audio_formats.items(),
+                                             key=lambda x: int(x[1]['quality'].replace('kbps', '')),
+                                             reverse=True))
+                    
+                    # Combine all formats
+                    sorted_formats = {**video_sorted, **audio_sorted, **subtitle_formats}
+                    
+                    return jsonify({
+                        'status': 'success',
+                        'formats': sorted_formats,
+                        'title': video_info.get('title', 'Unknown'),
+                        'duration': video_info.get('duration'),
+                        'uploader': video_info.get('uploader')
+                    })
+                else:
+                    # Fallback to default formats if yt-dlp fails
+                    return jsonify({
+                        'status': 'fallback',
+                        'formats': self._get_default_formats(),
+                        'message': 'Using default formats - video info extraction failed'
+                    })
+                    
+            except Exception as e:
+                # Return default formats on any error
+                return jsonify({
+                    'status': 'fallback',
+                    'formats': self._get_default_formats(),
+                    'error': str(e)
+                })
+    
+    def _get_default_formats(self):
+        """Return default format options when dynamic detection fails"""
+        return {
+            'video-1080p-mp4': { 'ext': 'mp4', 'type': 'video', 'quality': '1080p', 'description': '🎬 Video Full HD (MP4) - Best Quality' },
+            'video-720p-mp4': { 'ext': 'mp4', 'type': 'video', 'quality': '720p', 'description': '🎬 Video HD (MP4) - Good Quality' },
+            'video-480p-mp4': { 'ext': 'mp4', 'type': 'video', 'quality': '480p', 'description': '🎬 Video (MP4) - Standard Quality' },
+            'audio-320k-mp3': { 'ext': 'mp3', 'type': 'audio', 'quality': '320kbps', 'description': '🎵 Audio (MP3) - High Quality' },
+            'audio-128k-mp3': { 'ext': 'mp3', 'type': 'audio', 'quality': '128kbps', 'description': '🎵 Audio (MP3) - Standard Quality' },
+            'subtitle': { 'ext': 'srt', 'type': 'subtitle', 'quality': 'All Languages', 'description': '📝 Subtitles (SRT)' }
+        }
     
     def run(self):
         self.app.run(port=8080, debug=False)
