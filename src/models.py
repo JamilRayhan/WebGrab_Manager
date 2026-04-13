@@ -30,3 +30,4 @@ class DownloadInfo:
     speed: float = 0.0
     estimated_time: Optional[float] = None  # seconds
     error_message: Optional[str] = None
+    metadata: Optional[dict] = None  # For YouTube and other special downloads

@@ -19,20 +19,40 @@ class IDMServer:
             save_path = data.get('save_path', os.path.expanduser('~/Downloads/' + os.path.basename(url.split('?')[0])))
             parts = int(data.get('parts', 6))
             
+            # YouTube-specific parameters
+            is_youtube = data.get('youtube', False) or data.get('isYoutube', False)
+            youtube_format = data.get('format', 'best')
+            youtube_format_type = data.get('formatType')
+            youtube_requested_ext = data.get('requestedExt')
+            print(f"🔎 /download payload parts={parts}, youtube={is_youtube}, format={youtube_format}")
+            
             if not url:
                 return jsonify({'error': 'URL is required'}), 400
             
             try:
-                download_id = self.download_manager.add_download(url, save_path, parts)
+                # Prepare additional kwargs for YouTube downloads
+                kwargs = {}
+                if is_youtube or 'youtube.com' in url or 'youtu.be' in url:
+                    kwargs['format'] = youtube_format
+                    kwargs['format_type'] = youtube_format_type
+                    kwargs['requested_ext'] = youtube_requested_ext
+                
+                download_id = self.download_manager.add_download(url, save_path, parts, **kwargs)
                 if download_id:
-                    # Auto-start the download
-                    threading.Thread(target=self.download_manager.start_download, args=(download_id,)).start()
+                    # For regular downloads, auto-start. YouTube downloads start automatically in add_download
+                    if not (is_youtube or 'youtube.com' in url or 'youtu.be' in url):
+                        threading.Thread(target=self.download_manager.start_download, args=(download_id,)).start()
+                    
                     return jsonify({
                         'status': 'success',
                         'download_id': download_id,
                         'url': url,
                         'save_path': save_path,
-                        'parts': parts
+                        'parts': parts,
+                        'youtube': is_youtube,
+                        'format': youtube_format if is_youtube else None,
+                        'formatType': youtube_format_type if is_youtube else None,
+                        'requestedExt': youtube_requested_ext if is_youtube else None
                     })
                 else:
                     return jsonify({'error': 'Failed to add download'}), 500

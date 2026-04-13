@@ -195,18 +195,39 @@ class BackgroundController {
         'YouTube Download',
         `Download options for video`,
         [
-          { title: 'Download Video' },
-          { title: 'Download Audio Only' }
+          { title: 'Best Video (MP4)' },
+          { title: 'Audio Only (MP3)' },
+          { title: '720p Video' },
+          { title: '480p Video' }
         ],
         async (buttonIndex, notificationId) => {
-          const format = buttonIndex === 0 ? 'video' : 'audio';
-          const extension = buttonIndex === 0 ? 'mp4' : 'mp3';
+          let format, extension, filename;
           
-          // Use yt-dlp compatible URL format
-          const downloadUrl = `youtube:${videoId}`;
-          const filename = `youtube_${videoId}.${extension}`;
+          switch(buttonIndex) {
+            case 0:
+              format = 'best[ext=mp4]/best';
+              extension = 'mp4';
+              filename = `youtube_${videoId}_best.${extension}`;
+              break;
+            case 1:
+              format = 'bestaudio[ext=m4a]/bestaudio';
+              extension = 'mp3';
+              filename = `youtube_${videoId}_audio.${extension}`;
+              break;
+            case 2:
+              format = 'best[height<=720][ext=mp4]/best[height<=720]';
+              extension = 'mp4';
+              filename = `youtube_${videoId}_720p.${extension}`;
+              break;
+            case 3:
+              format = 'best[height<=480][ext=mp4]/best[height<=480]';
+              extension = 'mp4';
+              filename = `youtube_${videoId}_480p.${extension}`;
+              break;
+          }
           
-          await this.downloadWithIDM(downloadUrl, filename, {
+          // Use the original YouTube URL, not a custom format
+          await this.downloadWithIDM(tab.url, filename, {
             youtube: true,
             format: format
           });

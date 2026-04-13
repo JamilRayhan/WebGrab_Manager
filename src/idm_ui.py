@@ -27,6 +27,7 @@ class IDMUI(QWidget):
         # Timer for refreshing the download table
         self.refresh_timer = QTimer()
         self.refresh_timer.timeout.connect(self.refresh_downloads)
+        self.refresh_timer.timeout.connect(self.refresh_history)
         self.refresh_timer.start(1000)  # Refresh every second
         
         self.initUI()

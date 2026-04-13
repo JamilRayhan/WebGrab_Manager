@@ -318,7 +318,9 @@ async function handleYouTubeDownload(format) {
     }
     
     try {
-        const filename = `${videoTitle.replace(/[^\w\s-]/g, '').trim()}.${format === 'video' ? 'mp4' : 'mp3'}`;
+        const filename = `${videoTitle.replace(/[^\w\s-]/g, '').trim()}`;
+        const formatKey = format === 'video' ? 'video-1080p-mp4' : 'audio-320k-mp3';
+        const requestedExt = format === 'video' ? 'mp4' : 'mp3';
         
         const response = await fetch(`${IDM_API_BASE}/download`, {
             method: 'POST',
@@ -328,7 +330,9 @@ async function handleYouTubeDownload(format) {
                 save_path: `~/Downloads/${filename}`,
                 parts: 6,
                 youtube: true,
-                format: format
+                format: formatKey,
+                formatType: format,
+                requestedExt: requestedExt
             })
         });
         

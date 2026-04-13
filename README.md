@@ -19,6 +19,7 @@ An advanced, open-source Internet Download Manager for Linux, inspired by IDM fo
 - PyQt5
 - requests
 - tqdm
+- ffmpeg (system binary preferred; auto-provided via `imageio-ffmpeg` dependency in most environments)
 
 See `requirements.txt` for full list.
 

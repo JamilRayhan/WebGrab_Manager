@@ -410,13 +410,13 @@
         filename += `_${formatInfo.quality.replace(/[^\w]/g, '')}`;
       }
       
-      filename += `.${formatInfo.ext}`;
-      
       IDMLogger.log('Download parameters prepared', {
         downloadUrl,
         filename,
+        formatKey,
         formatType: formatInfo.type,
-        quality: formatInfo.quality
+        quality: formatInfo.quality,
+        requestedExt: formatInfo.ext
       });
 
       statusDiv.querySelector('p').textContent = 'Sending to IDM server...';
@@ -427,7 +427,9 @@
         save_path: `~/Downloads/${filename}`,
         parts: 6,
         youtube: true,
-        format: formatInfo.type,
+        format: formatKey,
+        formatType: formatInfo.type,
+        requestedExt: formatInfo.ext,
         video_id: videoId,
         quality: formatInfo.quality,
         ext: formatInfo.ext
@@ -451,7 +453,7 @@
         IDMLogger.log('Download started successfully', result);
         
         statusDiv.className = 'idm-status success';
-        statusDiv.querySelector('p').textContent = `✅ Download started! Saving as: ${filename}`;
+        statusDiv.querySelector('p').textContent = `✅ Download started!`;
         
         // Close modal after 3 seconds
         setTimeout(() => {
