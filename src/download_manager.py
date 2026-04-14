@@ -252,6 +252,7 @@ class DownloadManager(IDownloadManager):
             download_worker or MultiPartDownloadWorker(self._progress_tracker),
             self._progress_tracker
         )
+        self._youtube_controls: Dict[str, Dict[str, threading.Event]] = {}
         self._download_counter = self._get_max_counter()
     
     def _get_max_counter(self) -> int:
@@ -424,6 +425,14 @@ class DownloadManager(IDownloadManager):
             return None
 
         return None
+
+    def _preload_youtube_total(self, download_info: DownloadInfo, total_size: int) -> None:
+        """Persist total size ahead of download to stabilize UI progress display."""
+        if total_size <= 0:
+            return
+
+        download_info.file_size = total_size
+        self._repository.update_download(download_info)
     
     def _download_youtube_video(
         self,
@@ -432,6 +441,7 @@ class DownloadManager(IDownloadManager):
         format_selector: str = "best",
         parts: int = 1,
         progress_callback: Optional[Callable[[Dict], None]] = None,
+        total_size_callback: Optional[Callable[[int], None]] = None,
     ) -> str:
         """Download YouTube video using yt-dlp"""
         if not YT_DLP_AVAILABLE:
@@ -452,6 +462,33 @@ class DownloadManager(IDownloadManager):
             video_request = self._is_video_request(format_selector)
             ffmpeg_binary = self._resolve_ffmpeg_binary()
             has_ffmpeg = ffmpeg_binary is not None
+
+            if total_size_callback:
+                try:
+                    size_opts = {
+                        'format': normalized_selector,
+                        'quiet': True,
+                        'skip_download': True,
+                        'nocheckcertificate': True,
+                    }
+                    if ffmpeg_binary:
+                        size_opts['ffmpeg_location'] = ffmpeg_binary
+
+                    with yt_dlp.YoutubeDL(size_opts) as ydl:
+                        metadata = ydl.extract_info(url, download=False)
+                    requested_formats = metadata.get('requested_formats') or []
+                    total_size = 0
+                    for stream_fmt in requested_formats:
+                        stream_size = stream_fmt.get('filesize') or stream_fmt.get('filesize_approx') or 0
+                        total_size += stream_size
+
+                    if total_size <= 0:
+                        total_size = metadata.get('filesize') or metadata.get('filesize_approx') or 0
+
+                    if total_size > 0:
+                        total_size_callback(int(total_size))
+                except Exception:
+                    pass
 
             if video_request and not has_ffmpeg:
                 error_msg = "ffmpeg is required for video downloads. Install dependencies from requirements.txt and retry."
@@ -572,6 +609,10 @@ class DownloadManager(IDownloadManager):
 
                 save_path = os.path.join(save_dir, filename)
             else:
+                expanded_save_path = os.path.expanduser(save_path)
+                if os.path.isdir(expanded_save_path):
+                    inferred_name = os.path.basename(url.split('?')[0]) or f"download_{int(time.time())}"
+                    save_path = os.path.join(expanded_save_path, inferred_name)
                 file_size, filename = self._get_file_info(url, save_path)
 
             download_id = self._generate_download_id()
@@ -616,15 +657,32 @@ class DownloadManager(IDownloadManager):
             try:
                 self._progress_tracker.start_tracking(download_info.id)
 
+                paused_event = threading.Event()
+                paused_event.set()
+                cancelled_event = threading.Event()
+                self._youtube_controls[download_info.id] = {
+                    'paused': paused_event,
+                    'cancelled': cancelled_event,
+                }
+
                 progress_state = {
                     'active_file': None,
                     'active_downloaded': 0.0,
                     'completed_bytes': 0.0,
-                    'expected_total': 0.0,
+                    'expected_total': float(download_info.file_size or 0),
                 }
 
                 def yt_progress_hook(progress_data: Dict):
                     """Forward yt-dlp progress into our shared tracker/UI model."""
+                    # Respect pause/cancel signals for YouTube downloads.
+                    while not paused_event.is_set():
+                        if cancelled_event.is_set():
+                            raise DownloadError("Cancelled")
+                        time.sleep(0.2)
+
+                    if cancelled_event.is_set():
+                        raise DownloadError("Cancelled")
+
                     status = progress_data.get('status')
 
                     # Build expected total once from requested formats metadata.
@@ -638,6 +696,12 @@ class DownloadManager(IDownloadManager):
 
                         if summed_total:
                             progress_state['expected_total'] = float(summed_total)
+
+                    # Fall back to total bytes reported by yt-dlp when format sizes are unavailable.
+                    if not progress_state['expected_total']:
+                        total_bytes = progress_data.get('total_bytes') or progress_data.get('total_bytes_estimate')
+                        if total_bytes:
+                            progress_state['expected_total'] = float(total_bytes)
 
                     current_file = (
                         progress_data.get('tmpfilename')
@@ -673,6 +737,8 @@ class DownloadManager(IDownloadManager):
                     progress = download_info.progress
                     if expected_total > 0:
                         progress = min(99.0, (cumulative_downloaded / expected_total) * 100.0)
+                    elif status == 'finished':
+                        progress = 100.0
 
                     download_info.progress = progress
                     download_info.downloaded = int(cumulative_downloaded)
@@ -703,9 +769,14 @@ class DownloadManager(IDownloadManager):
                     format_selector,
                     download_info.parts,
                     yt_progress_hook,
+                    lambda size: self._preload_youtube_total(download_info, size),
                 )
-                
-                if result == "success":
+
+                if cancelled_event.is_set():
+                    download_info.status = DownloadStatus.CANCELLED
+                    download_info.completed_at = datetime.now().isoformat()
+                    download_info.error_message = "Cancelled"
+                elif result == "success":
                     final_output_path = self._resolve_downloaded_file(download_info.save_path)
 
                     download_info.status = DownloadStatus.COMPLETED
@@ -734,11 +805,17 @@ class DownloadManager(IDownloadManager):
                 
             except Exception as e:
                 print(f"YouTube download thread error: {e}")
-                download_info.status = DownloadStatus.ERROR
+                if download_info.id in self._youtube_controls and self._youtube_controls[download_info.id]['cancelled'].is_set():
+                    download_info.status = DownloadStatus.CANCELLED
+                    download_info.error_message = "Cancelled"
+                else:
+                    download_info.status = DownloadStatus.ERROR
                 download_info.completed_at = datetime.now().isoformat()
                 self._repository.update_download(download_info)
                 self._progress_tracker.update_status(download_info.id, download_info.status.value)
             finally:
+                if download_info.id in self._youtube_controls:
+                    del self._youtube_controls[download_info.id]
                 self._progress_tracker.stop_tracking(download_info.id)
         
         # Start download in background thread
@@ -769,6 +846,13 @@ class DownloadManager(IDownloadManager):
         download_info = self._repository.get_download(download_id)
         if not download_info:
             return False
+
+        if download_id in self._youtube_controls:
+            self._youtube_controls[download_id]['paused'].clear()
+            download_info.status = DownloadStatus.PAUSED
+            self._repository.update_download(download_info)
+            self._progress_tracker.update_status(download_id, download_info.status.value)
+            return True
         
         if self._executor.pause_download(download_id):
             download_info.status = DownloadStatus.PAUSED
@@ -782,6 +866,13 @@ class DownloadManager(IDownloadManager):
         download_info = self._repository.get_download(download_id)
         if not download_info:
             return False
+
+        if download_id in self._youtube_controls:
+            self._youtube_controls[download_id]['paused'].set()
+            download_info.status = DownloadStatus.DOWNLOADING
+            self._repository.update_download(download_info)
+            self._progress_tracker.update_status(download_id, download_info.status.value)
+            return True
         
         if self._executor.resume_download(download_id):
             download_info.status = DownloadStatus.DOWNLOADING
@@ -795,6 +886,13 @@ class DownloadManager(IDownloadManager):
         download_info = self._repository.get_download(download_id)
         if not download_info:
             return False
+
+        if download_id in self._youtube_controls:
+            self._youtube_controls[download_id]['cancelled'].set()
+            download_info.status = DownloadStatus.CANCELLED
+            self._repository.update_download(download_info)
+            self._progress_tracker.update_status(download_id, download_info.status.value)
+            return True
         
         if self._executor.cancel_download(download_id):
             download_info.status = DownloadStatus.CANCELLED
