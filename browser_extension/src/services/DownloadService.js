@@ -18,9 +18,21 @@ class DownloadService {
    */
   async addDownload(url, filename, options = {}) {
     try {
+      // Fetch the configured download folder from server
+      let downloadFolder = '~/Downloads';
+      try {
+        const folderResponse = await fetch(`${this.apiBase}/config/download-folder`);
+        if (folderResponse.ok) {
+          const folderData = await folderResponse.json();
+          downloadFolder = folderData.download_folder || '~/Downloads';
+        }
+      } catch (e) {
+        console.warn('Could not fetch download folder from server, using default:', e);
+      }
+
       const downloadData = {
         url: url,
-        save_path: filename ? `~/Downloads/${filename}` : undefined,
+        save_path: filename ? `${downloadFolder}/${filename}` : undefined,
         parts: options.parts || 6,
         ...options
       };

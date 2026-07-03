@@ -9,6 +9,7 @@ from PyQt5.QtGui import QIcon
 import os
 from models import DownloadStatus, DownloadInfo
 from progress_tracker import QtProgressTracker
+from config import ConfigManager
 
 class IDMUI(QWidget):
     download_requested = pyqtSignal(str, str, int)
@@ -17,6 +18,7 @@ class IDMUI(QWidget):
         super().__init__()
         self.download_manager = download_manager
         self.current_download_id = None
+        self.config_manager = ConfigManager()
         
         # Connect signals from the Qt progress tracker
         progress_tracker = self.download_manager.progress_tracker
@@ -78,7 +80,7 @@ class IDMUI(QWidget):
         path_layout = QHBoxLayout()
         path_label = QLabel('Save to:')
         self.path_input = QLineEdit()
-        self.path_input.setText(os.path.expanduser('~/Downloads'))
+        self.path_input.setText(self.config_manager.get_download_folder())
         self.browse_btn = QPushButton('Browse')
         self.browse_btn.clicked.connect(self.browse_file)
         path_layout.addWidget(path_label)
@@ -224,9 +226,15 @@ class IDMUI(QWidget):
         return tab
     
     def browse_file(self):
-        path, _ = QFileDialog.getSaveFileName(self, 'Save File', os.path.expanduser('~/Downloads'))
+        start_dir = self.path_input.text().strip() or self.config_manager.get_download_folder()
+        if not os.path.isdir(start_dir):
+            start_dir = os.path.dirname(start_dir) or self.config_manager.get_download_folder()
+
+        path = QFileDialog.getExistingDirectory(self, 'Select Download Folder', start_dir)
         if path:
             self.path_input.setText(path)
+            # Save the selected folder as default
+            self.config_manager.set_download_folder(path)
     
     def add_download(self):
         """Add a download to the queue"""

@@ -2,11 +2,13 @@ from flask import Flask, request, jsonify
 import os
 import threading
 from flask_cors import CORS
+from config import ConfigManager
 
 class IDMServer:
     def __init__(self, download_manager):
         self.app = Flask(__name__)
         self.download_manager = download_manager
+        self.config_manager = ConfigManager()
         CORS(self.app)
         self.setup_routes()
     
@@ -16,7 +18,8 @@ class IDMServer:
             """Add a new download to the queue"""
             data = request.get_json(force=True)
             url = data.get('url')
-            save_path = data.get('save_path', os.path.expanduser('~/Downloads/' + os.path.basename(url.split('?')[0])))
+            default_folder = self.config_manager.get_download_folder()
+            save_path = data.get('save_path', os.path.join(default_folder, os.path.basename(url.split('?')[0])))
             parts = int(data.get('parts', 6))
             
             # YouTube-specific parameters
@@ -82,6 +85,31 @@ class IDMServer:
                         'error_message': download.error_message
                     })
                 return jsonify({'downloads': downloads_data})
+            except Exception as e:
+                return jsonify({'error': str(e)}), 500
+        
+        @self.app.route('/config/download-folder', methods=['GET'])
+        def get_download_folder():
+            """Get the configured download folder"""
+            try:
+                folder = self.config_manager.get_download_folder()
+                return jsonify({'download_folder': folder})
+            except Exception as e:
+                return jsonify({'error': str(e)}), 500
+        
+        @self.app.route('/config/download-folder', methods=['POST'])
+        def set_download_folder():
+            """Set the download folder"""
+            try:
+                data = request.get_json(force=True)
+                folder = data.get('folder')
+                if not folder:
+                    return jsonify({'error': 'Folder is required'}), 400
+                
+                if self.config_manager.set_download_folder(folder):
+                    return jsonify({'download_folder': self.config_manager.get_download_folder()})
+                else:
+                    return jsonify({'error': 'Failed to set download folder'}), 500
             except Exception as e:
                 return jsonify({'error': str(e)}), 500
         
