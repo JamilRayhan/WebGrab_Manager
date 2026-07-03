@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QProgressBar, QFileDialog, QSpinBox, QTableWidget, QTableWidgetItem,
     QTabWidget, QHeaderView, QMessageBox, QComboBox, QTextEdit, QSplitter,
-    QAbstractItemView, QMenu
+    QAbstractItemView, QMenu, QGroupBox
 )
 from PyQt5.QtCore import pyqtSignal, Qt, QSize, QTimer
 from PyQt5.QtGui import QIcon
@@ -13,11 +13,13 @@ from config import ConfigManager
 
 class IDMUI(QWidget):
     download_requested = pyqtSignal(str, str, int)
+    playlist_status_signal = pyqtSignal(str)
     
     def __init__(self, download_manager):
         super().__init__()
         self.download_manager = download_manager
         self.current_download_id = None
+        self.current_playlist_id = None
         self.config_manager = ConfigManager()
         
         # Connect signals from the Qt progress tracker
@@ -25,6 +27,9 @@ class IDMUI(QWidget):
         if isinstance(progress_tracker, QtProgressTracker):
             progress_tracker.progress_updated.connect(self.update_download_progress)
             progress_tracker.status_changed.connect(self.update_download_status)
+        
+        # Connect playlist status signal
+        self.playlist_status_signal.connect(self.update_playlist_status)
         
         # Timer for refreshing the download table
         self.refresh_timer = QTimer()
@@ -66,7 +71,11 @@ class IDMUI(QWidget):
     def create_add_download_tab(self):
         """Create the add download tab"""
         tab = QWidget()
-        layout = QVBoxLayout()
+        main_layout = QVBoxLayout()
+        
+        # --- Single Download Group Box ---
+        single_group = QGroupBox("Download Single File / Video")
+        single_layout = QVBoxLayout()
         
         # URL input
         url_layout = QHBoxLayout()
@@ -74,7 +83,7 @@ class IDMUI(QWidget):
         self.url_input = QLineEdit()
         url_layout.addWidget(url_label)
         url_layout.addWidget(self.url_input)
-        layout.addLayout(url_layout)
+        single_layout.addLayout(url_layout)
         
         # Path input
         path_layout = QHBoxLayout()
@@ -86,7 +95,7 @@ class IDMUI(QWidget):
         path_layout.addWidget(path_label)
         path_layout.addWidget(self.path_input)
         path_layout.addWidget(self.browse_btn)
-        layout.addLayout(path_layout)
+        single_layout.addLayout(path_layout)
         
         # Parts input
         parts_layout = QHBoxLayout()
@@ -97,26 +106,108 @@ class IDMUI(QWidget):
         self.parts_input.setValue(6)
         parts_layout.addWidget(parts_label)
         parts_layout.addWidget(self.parts_input)
-        layout.addLayout(parts_layout)
+        single_layout.addLayout(parts_layout)
+        
+        # Cookies Browser input
+        cookies_layout = QHBoxLayout()
+        cookies_label = QLabel('Cookies Browser:')
+        self.cookies_input = QComboBox()
+        self.cookies_input.addItems(["None", "chrome", "firefox", "brave", "edge", "opera", "safari"])
+        cookies_layout.addWidget(cookies_label)
+        cookies_layout.addWidget(self.cookies_input)
+        single_layout.addLayout(cookies_layout)
         
         # Add to queue button
         self.add_download_btn = QPushButton('Add to Queue')
         self.add_download_btn.clicked.connect(self.add_download)
-        layout.addWidget(self.add_download_btn)
+        single_layout.addWidget(self.add_download_btn)
+        
+        single_group.setLayout(single_layout)
+        main_layout.addWidget(single_group)
+        
+        # --- Playlist Download Group Box ---
+        playlist_group = QGroupBox("Download Playlist (YouTube / Video)")
+        playlist_layout = QVBoxLayout()
+        
+        # Playlist URL input
+        p_url_layout = QHBoxLayout()
+        p_url_label = QLabel('Playlist URL:')
+        self.playlist_url_input = QLineEdit()
+        p_url_layout.addWidget(p_url_label)
+        p_url_layout.addWidget(self.playlist_url_input)
+        playlist_layout.addLayout(p_url_layout)
+        
+        # Playlist Save path input
+        p_path_layout = QHBoxLayout()
+        p_path_label = QLabel('Save Directory:')
+        self.playlist_path_input = QLineEdit()
+        self.playlist_path_input.setText(self.config_manager.get_download_folder())
+        self.playlist_browse_btn = QPushButton('Browse')
+        self.playlist_browse_btn.clicked.connect(self.browse_playlist_directory)
+        p_path_layout.addWidget(p_path_label)
+        p_path_layout.addWidget(self.playlist_path_input)
+        p_path_layout.addWidget(self.playlist_browse_btn)
+        playlist_layout.addLayout(p_path_layout)
+        
+        # Format selector dropdown
+        p_format_layout = QHBoxLayout()
+        p_format_label = QLabel('Video Format:')
+        self.playlist_format_input = QComboBox()
+        self.playlist_format_input.addItems([
+            "best",
+            "video-1080p-mp4",
+            "video-720p-mp4",
+            "video-480p-mp4",
+            "audio"
+        ])
+        p_format_layout.addWidget(p_format_label)
+        p_format_layout.addWidget(self.playlist_format_input)
+        playlist_layout.addLayout(p_format_layout)
+        
+        # Playlist Cookies Browser dropdown
+        p_cookies_layout = QHBoxLayout()
+        p_cookies_label = QLabel('Cookies Browser:')
+        self.playlist_cookies_input = QComboBox()
+        self.playlist_cookies_input.addItems(["None", "chrome", "firefox", "brave", "edge", "opera", "safari"])
+        p_cookies_layout.addWidget(p_cookies_label)
+        p_cookies_layout.addWidget(self.playlist_cookies_input)
+        playlist_layout.addLayout(p_cookies_layout)
+        
+        # Status display
+        self.playlist_status_label = QLabel("Ready")
+        self.playlist_status_label.setStyleSheet("color: gray;")
+        playlist_layout.addWidget(self.playlist_status_label)
+        
+        # Playlist download & cancel buttons
+        p_btns_layout = QHBoxLayout()
+        self.playlist_download_btn = QPushButton('Download Playlist')
+        self.playlist_download_btn.clicked.connect(self.download_playlist)
+        self.playlist_cancel_btn = QPushButton('Cancel Active Playlist')
+        self.playlist_cancel_btn.clicked.connect(self.cancel_playlist)
+        self.playlist_cancel_btn.setEnabled(False)
+        p_btns_layout.addWidget(self.playlist_download_btn)
+        p_btns_layout.addWidget(self.playlist_cancel_btn)
+        playlist_layout.addLayout(p_btns_layout)
+        
+        playlist_group.setLayout(playlist_layout)
+        main_layout.addWidget(playlist_group)
         
         # Set icons
         icon_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'icons')
         self.browse_btn.setIcon(QIcon(os.path.join(icon_dir, 'folder.png')))
+        self.playlist_browse_btn.setIcon(QIcon(os.path.join(icon_dir, 'folder.png')))
         self.add_download_btn.setIcon(QIcon(os.path.join(icon_dir, 'download.png')))
+        self.playlist_download_btn.setIcon(QIcon(os.path.join(icon_dir, 'download.png')))
+        self.playlist_cancel_btn.setIcon(QIcon(os.path.join(icon_dir, 'stop.png')))
         
         # Set icon sizes
-        for btn in [self.browse_btn, self.add_download_btn]:
+        for btn in [self.browse_btn, self.playlist_browse_btn, self.add_download_btn, self.playlist_download_btn, self.playlist_cancel_btn]:
             btn.setIconSize(QSize(24, 24))
         
         # Add spacer
-        layout.addStretch()
+        main_layout.addStretch()
         
-        tab.setLayout(layout)
+        tab.setLayout(main_layout)
         return tab
     
     def create_downloads_tab(self):
@@ -235,12 +326,75 @@ class IDMUI(QWidget):
             self.path_input.setText(path)
             # Save the selected folder as default
             self.config_manager.set_download_folder(path)
-    
+
+    def browse_playlist_directory(self):
+        start_dir = self.playlist_path_input.text().strip() or self.config_manager.get_download_folder()
+        if not os.path.isdir(start_dir):
+            start_dir = os.path.dirname(start_dir) or self.config_manager.get_download_folder()
+
+        path = QFileDialog.getExistingDirectory(self, 'Select Save Directory', start_dir)
+        if path:
+            self.playlist_path_input.setText(path)
+            self.config_manager.set_download_folder(path)
+
+    def update_playlist_status(self, text):
+        self.playlist_status_label.setText(text)
+        if text.startswith("Error") or text.endswith("completed!") or text.endswith("cancelled."):
+            self.playlist_download_btn.setEnabled(True)
+            self.playlist_cancel_btn.setEnabled(False)
+            self.playlist_status_label.setStyleSheet("color: red;" if "Error" in text else "color: green;")
+        elif "Downloading" in text or "Fetching" in text or "Adding" in text or "Queued" in text:
+            self.playlist_download_btn.setEnabled(False)
+            self.playlist_cancel_btn.setEnabled(True)
+            self.playlist_status_label.setStyleSheet("color: blue;")
+
+    def download_playlist(self):
+        url = self.playlist_url_input.text().strip()
+        save_dir = self.playlist_path_input.text().strip()
+        format_selector = self.playlist_format_input.currentText()
+        parts = self.parts_input.value()
+        cookies_browser = self.playlist_cookies_input.currentText()
+        
+        if not url:
+            QMessageBox.warning(self, 'Warning', 'Please enter a valid playlist URL')
+            return
+            
+        if not save_dir or not os.path.exists(save_dir):
+            QMessageBox.warning(self, 'Warning', 'Please enter/select a valid save directory')
+            return
+            
+        self.playlist_download_btn.setEnabled(False)
+        self.playlist_cancel_btn.setEnabled(True)
+        
+        self.current_playlist_id = self.download_manager.download_playlist(
+            playlist_url=url,
+            save_dir=save_dir,
+            parts=parts,
+            format_selector=format_selector,
+            status_callback=self.playlist_status_signal.emit,
+            cookies_browser=cookies_browser
+        )
+        
+        self.tabs.setCurrentIndex(1)
+
+    def cancel_playlist(self):
+        if self.current_playlist_id:
+            reply = QMessageBox.question(
+                self, 'Cancel Playlist',
+                'Are you sure you want to cancel the active playlist download?',
+                QMessageBox.Yes | QMessageBox.No
+            )
+            if reply == QMessageBox.Yes:
+                self.download_manager.cancel_playlist(self.current_playlist_id)
+                self.playlist_cancel_btn.setEnabled(False)
+                self.playlist_status_label.setText("Cancelling playlist download...")
+
     def add_download(self):
         """Add a download to the queue"""
         url = self.url_input.text().strip()
         path = self.path_input.text().strip()
         parts = self.parts_input.value()
+        cookies_browser = self.cookies_input.currentText()
         
         if not url:
             QMessageBox.warning(self, 'Warning', 'Please enter a valid URL')
@@ -251,7 +405,7 @@ class IDMUI(QWidget):
             return
         
         try:
-            download_id = self.download_manager.add_download(url, path, parts)
+            download_id = self.download_manager.add_download(url, path, parts, cookies_browser=cookies_browser)
             if download_id:
                 QMessageBox.information(self, 'Success', f'Download added to queue!\nID: {download_id}')
                 # Clear form

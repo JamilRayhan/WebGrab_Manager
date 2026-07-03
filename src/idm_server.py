@@ -27,7 +27,8 @@ class IDMServer:
             youtube_format = data.get('format', 'best')
             youtube_format_type = data.get('formatType')
             youtube_requested_ext = data.get('requestedExt')
-            print(f"🔎 /download payload parts={parts}, youtube={is_youtube}, format={youtube_format}")
+            cookies_browser = data.get('cookies_browser') or data.get('cookiesBrowser')
+            print(f"🔎 /download payload parts={parts}, youtube={is_youtube}, format={youtube_format}, cookies={cookies_browser}")
             
             if not url:
                 return jsonify({'error': 'URL is required'}), 400
@@ -39,6 +40,7 @@ class IDMServer:
                     kwargs['format'] = youtube_format
                     kwargs['format_type'] = youtube_format_type
                     kwargs['requested_ext'] = youtube_requested_ext
+                    kwargs['cookies_browser'] = cookies_browser
                 
                 download_id = self.download_manager.add_download(url, save_path, parts, **kwargs)
                 if download_id:
@@ -59,6 +61,32 @@ class IDMServer:
                     })
                 else:
                     return jsonify({'error': 'Failed to add download'}), 500
+            except Exception as e:
+                return jsonify({'error': str(e)}), 500
+        
+        @self.app.route('/playlist', methods=['POST'])
+        def download_playlist():
+            """Download a playlist sequentially with concurrency limit"""
+            data = request.get_json(force=True)
+            url = data.get('url')
+            default_folder = self.config_manager.get_download_folder()
+            save_path = data.get('save_path', default_folder)
+            parts = int(data.get('parts', 6))
+            youtube_format = data.get('format', 'best')
+            cookies_browser = data.get('cookies_browser') or data.get('cookiesBrowser')
+            
+            if not url:
+                return jsonify({'error': 'URL is required'}), 400
+            
+            try:
+                playlist_id = self.download_manager.download_playlist(
+                    playlist_url=url,
+                    save_dir=save_path,
+                    parts=parts,
+                    format_selector=youtube_format,
+                    cookies_browser=cookies_browser
+                )
+                return jsonify({'status': 'success', 'playlist_id': playlist_id})
             except Exception as e:
                 return jsonify({'error': str(e)}), 500
         

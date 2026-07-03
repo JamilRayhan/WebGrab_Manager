@@ -253,6 +253,7 @@ class DownloadManager(IDownloadManager):
             self._progress_tracker
         )
         self._youtube_controls: Dict[str, Dict[str, threading.Event]] = {}
+        self._active_playlists: Dict[str, threading.Event] = {}
         self._download_counter = self._get_max_counter()
     
     def _get_max_counter(self) -> int:
@@ -442,6 +443,7 @@ class DownloadManager(IDownloadManager):
         parts: int = 1,
         progress_callback: Optional[Callable[[Dict], None]] = None,
         total_size_callback: Optional[Callable[[int], None]] = None,
+        cookies_browser: Optional[str] = None,
     ) -> str:
         """Download YouTube video using yt-dlp"""
         if not YT_DLP_AVAILABLE:
@@ -471,6 +473,8 @@ class DownloadManager(IDownloadManager):
                         'skip_download': True,
                         'nocheckcertificate': True,
                     }
+                    if cookies_browser and cookies_browser.lower() != 'none':
+                        size_opts['cookiesfrombrowser'] = (cookies_browser,)
                     if ffmpeg_binary:
                         size_opts['ffmpeg_location'] = ffmpeg_binary
 
@@ -505,6 +509,8 @@ class DownloadManager(IDownloadManager):
                 # Use parallel fragment downloading for faster YouTube transfers.
                 'concurrent_fragment_downloads': max(1, min(10, int(parts or 1))),
             }
+            if cookies_browser and cookies_browser.lower() != 'none':
+                ydl_opts['cookiesfrombrowser'] = (cookies_browser,)
 
             # For true multi-connection downloading, prefer aria2c when available.
             requested_parts = max(1, min(10, int(parts or 1)))
@@ -590,6 +596,7 @@ class DownloadManager(IDownloadManager):
             is_youtube = self._is_youtube_url(url)
             youtube_format = kwargs.get('format', 'best') if is_youtube else None
             requested_ext = kwargs.get('requested_ext') if is_youtube else None
+            auto_start = kwargs.get('auto_start', True)
             
             if is_youtube:
                 file_size = 0
@@ -635,13 +642,15 @@ class DownloadManager(IDownloadManager):
                     'parts': download_info.parts,
                     'format_type': kwargs.get('format_type'),
                     'requested_ext': requested_ext,
-                    'original_url': url
+                    'original_url': url,
+                    'playlist_id': kwargs.get('playlist_id'),
+                    'cookies_browser': kwargs.get('cookies_browser')
                 }
             
             if self._repository.add_download(download_info):
                 self._progress_tracker.update_status(download_id, download_info.status.value)
                 
-                if is_youtube:
+                if is_youtube and auto_start:
                     self._start_youtube_download(download_info)
                 
                 return download_id
@@ -759,8 +768,9 @@ class DownloadManager(IDownloadManager):
                 self._repository.update_download(download_info)
                 self._progress_tracker.update_status(download_info.id, download_info.status.value)
                 
-                # Get format from metadata
+                # Get format and cookies_browser from metadata
                 format_selector = download_info.metadata.get('format', 'best')
+                cookies_browser = download_info.metadata.get('cookies_browser')
                 
                 # Download using yt-dlp
                 result = self._download_youtube_video(
@@ -770,6 +780,7 @@ class DownloadManager(IDownloadManager):
                     download_info.parts,
                     yt_progress_hook,
                     lambda size: self._preload_youtube_total(download_info, size),
+                    cookies_browser=cookies_browser,
                 )
 
                 if cancelled_event.is_set():
@@ -831,6 +842,25 @@ class DownloadManager(IDownloadManager):
         
         if download_info.status == DownloadStatus.DOWNLOADING:
             return True  # Already downloading
+            
+        if download_info.status == DownloadStatus.PAUSED:
+            return self.resume_download(download_id)
+            
+        # Check if it is a YouTube download
+        is_youtube = False
+        if download_info.metadata and download_info.metadata.get('is_youtube'):
+            is_youtube = True
+        elif self._is_youtube_url(download_info.url):
+            is_youtube = True
+            
+        if is_youtube:
+            if download_id in self._youtube_controls:
+                return True  # Already active
+            # Update status to downloading
+            download_info.status = DownloadStatus.DOWNLOADING
+            self._repository.update_download(download_info)
+            self._start_youtube_download(download_info)
+            return True
         
         if self._executor.is_download_active(download_id):
             return True  # Already active
@@ -935,3 +965,181 @@ class DownloadManager(IDownloadManager):
             self._repository.remove_download(download.id)
         
         return True
+
+    def _sanitize_filename(self, filename: str) -> str:
+        """Sanitize filename to remove illegal filesystem characters."""
+        invalid_chars = r'[<>:"/\\|?*\x00-\x1f]'
+        sanitized = re.sub(invalid_chars, '_', filename)
+        sanitized = sanitized.strip().strip('.')
+        return sanitized or "video"
+
+    def download_playlist(self, playlist_url: str, save_dir: str, parts: int, format_selector: str = 'best', status_callback: Optional[Callable[[str], None]] = None, cookies_browser: Optional[str] = None) -> str:
+        """Extract playlist and download up to 5 videos concurrently in the background"""
+        playlist_id = f"playlist_{int(time.time())}"
+        cancel_event = threading.Event()
+        self._active_playlists[playlist_id] = cancel_event
+        
+        def worker():
+            if not YT_DLP_AVAILABLE:
+                if status_callback:
+                    status_callback("Error: yt-dlp is not available")
+                return
+            
+            if status_callback:
+                status_callback("Fetching playlist videos...")
+            
+            try:
+                # Flat extract entries in playlist
+                ydl_opts = {
+                    'extract_flat': 'in_playlist',
+                    'quiet': True,
+                    'skip_download': True,
+                    'nocheckcertificate': True,
+                }
+                if cookies_browser and cookies_browser.lower() != 'none':
+                    ydl_opts['cookiesfrombrowser'] = (cookies_browser,)
+                
+                ffmpeg_path = self._resolve_ffmpeg_binary()
+                if ffmpeg_path:
+                    ydl_opts['ffmpeg_location'] = ffmpeg_path
+
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    playlist_info = ydl.extract_info(playlist_url, download=False)
+                    
+                if not playlist_info or 'entries' not in playlist_info:
+                    if status_callback:
+                        status_callback("Error: Not a playlist or failed to fetch entries")
+                    return
+                    
+                entries = playlist_info['entries']
+                if not entries:
+                    if status_callback:
+                        status_callback("Error: Playlist is empty")
+                    return
+                    
+                total = len(entries)
+                if status_callback:
+                    status_callback(f"Found {total} videos. Adding to queue...")
+                
+                if cancel_event.is_set():
+                    if status_callback:
+                        status_callback("Playlist download cancelled.")
+                    return
+
+                download_ids = []
+                for index, entry in enumerate(entries):
+                    if cancel_event.is_set():
+                        break
+                    
+                    video_id = entry.get('id')
+                    video_title = entry.get('title') or f"video_{index+1}"
+                    
+                    # Construct URL
+                    video_url = entry.get('url')
+                    if video_url and not video_url.startswith('http'):
+                        if len(video_url) == 11:
+                            video_url = f"https://www.youtube.com/watch?v={video_url}"
+                        else:
+                            video_url = f"https://www.youtube.com/watch?v={video_id}"
+                    elif not video_url:
+                        video_url = f"https://www.youtube.com/watch?v={video_id}"
+                        
+                    # Keeps the original name (sanitized for illegal chars)
+                    safe_title = self._sanitize_filename(video_title)
+                    inferred_ext = self._infer_youtube_extension(format_selector)
+                    filename = f"{safe_title}{inferred_ext}"
+                    save_path = os.path.join(save_dir, filename)
+                    
+                    # Add download but don't auto_start
+                    download_id = self.add_download(
+                        url=video_url,
+                        save_path=save_path,
+                        parts=parts,
+                        auto_start=False,
+                        format=format_selector,
+                        playlist_id=playlist_id,
+                        cookies_browser=cookies_browser
+                    )
+                    if download_id:
+                        download_ids.append(download_id)
+                
+                if cancel_event.is_set():
+                    # Clean up added downloads
+                    for did in download_ids:
+                        self.remove_download(did)
+                    if status_callback:
+                        status_callback("Playlist download cancelled.")
+                    return
+
+                if not download_ids:
+                    if status_callback:
+                        status_callback("Error: Failed to queue videos")
+                    return
+
+                if status_callback:
+                    status_callback(f"Queued {len(download_ids)} videos. Downloading (max 5 active)...")
+
+                active_downloads = []
+                remaining_ids = list(download_ids)
+                completed_count = 0
+                
+                while remaining_ids or active_downloads:
+                    if cancel_event.is_set():
+                        break
+
+                    # 1. Prune finished/failed/cancelled active downloads
+                    current_active = []
+                    for did in active_downloads:
+                        info = self.get_download_by_id(did)
+                        if info:
+                            if info.status in (DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED, DownloadStatus.PAUSED):
+                                current_active.append(did)
+                            elif info.status in (DownloadStatus.COMPLETED, DownloadStatus.CANCELLED, DownloadStatus.ERROR):
+                                completed_count += 1
+                                if status_callback:
+                                    status_callback(f"Downloaded {completed_count} of {total} (max 5 active)...")
+                        else:
+                            completed_count += 1
+
+                    active_downloads = current_active
+
+                    # 2. Start more downloads up to 5 concurrent
+                    while len(active_downloads) < 5 and remaining_ids:
+                        if cancel_event.is_set():
+                            break
+                        next_did = remaining_ids.pop(0)
+                        self.start_download(next_did)
+                        active_downloads.append(next_did)
+                        time.sleep(0.5)
+
+                    time.sleep(1)
+
+                if cancel_event.is_set():
+                    # Cancel all downloads in this playlist
+                    for did in download_ids:
+                        info = self.get_download_by_id(did)
+                        if info and info.status in (DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED, DownloadStatus.PAUSED):
+                            self.cancel_download(did)
+                    if status_callback:
+                        status_callback("Playlist download cancelled.")
+                else:
+                    if status_callback:
+                        status_callback("Playlist download completed!")
+                        
+            except Exception as e:
+                if status_callback:
+                    status_callback(f"Error: {str(e)}")
+            finally:
+                if playlist_id in self._active_playlists:
+                    del self._active_playlists[playlist_id]
+
+        thread = threading.Thread(target=worker, daemon=True)
+        thread.start()
+        return playlist_id
+
+    def cancel_playlist(self, playlist_id: str) -> bool:
+        """Cancel a running playlist download by setting its cancel event"""
+        if playlist_id in self._active_playlists:
+            self._active_playlists[playlist_id].set()
+            return True
+        return False
